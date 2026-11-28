@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Rupee Explainer Demo — ₹250 Cloud Kitchen Biryani Breakdown</title>
+  <script src="../../engine/kit.js"></script>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <script>
+    PK.injectBaseCSS();
+    const stage = document.getElementById("stage");
+
+    window.EPISODE_DURATION = 15.0;
+    window.EPISODE_PREVIEW_TIMES = [1.4, 4.4, 7.2, 10.2, 13.5];
+
+    // Bespoke Episode SVG Prop: Isometric Cloud Kitchen + Delivery Scooter Road Diorama (20% AI Creativity!)
+    function renderCloudKitchenDioramaSVG(t, localT) {
+      const u = PK.outCubic(PK.prog(localT, 0.0, 0.55));
+      const ox = 980, oy = 610, tile = 58;
+      // Delivery bike moving along road
+      const bikePos = -3.2 + ((localT * 2.1) % 6.8);
+
+      return `
+        <g transform="translate(0, ${((1 - u) * 70).toFixed(1)})" opacity="${u.toFixed(3)}">
+          <!-- Base Concrete Pad & Asphalt Delivery Road -->
+          ${PK.isoBoxSVG(-3.5, -3.5, 0, 7.0, 4.2, 0.22, ["#1E293B", "#0F172A", "#090D16"], ox, oy, tile)}
+          ${PK.isoBoxSVG(-3.5, 0.7, 0, 7.0, 2.2, 0.18, ["#334155", "#1E293B", "#0F172A"], ox, oy, tile)}
+
+          <!-- Kitchen Building Block + Glowing Orange Order Window -->
+          ${PK.isoBoxSVG(-2.6, -2.8, 0.22, 3.4, 2.6, 2.3, ["#F8FAFC", "#CBD5E1", "#94A3B8"], ox, oy, tile)}
+          ${PK.isoBoxSVG(-2.7, -2.9, 2.52, 3.6, 2.8, 0.28, ["#FF6B1A", "#EA580C", "#C2410C"], ox, oy, tile)}
+
+          <!-- Exhaust Chimney + Rising Steam Puff -->
+          ${PK.isoBoxSVG(-0.2, -2.2, 2.80, 0.55, 0.55, 1.1, ["#64748B", "#475569", "#334155"], ox, oy, tile)}
+
+          <!-- Waiting Delivery Riders / Toy Delivery Van on Asphalt Road -->
+          ${PK.isoBoxSVG(bikePos, 1.35, 0.18, 1.05, 0.65, 0.62, ["#EF4444", "#DC2626", "#991B1B"], ox, oy, tile)}
+          ${PK.isoBoxSVG(bikePos + 0.2, 1.42, 0.80, 0.55, 0.50, 0.42, ["#FACC15", "#EAB308", "#CA8A04"], ox, oy, tile)}
+
+          <!-- Decorative Mini Trees -->
+          ${PK.isoBoxSVG(2.1, -2.3, 0.22, 0.7, 0.7, 1.3, ["#4ADE80", "#22C55E", "#15803D"], ox, oy, tile)}
+          ${PK.isoBoxSVG(-3.1, -0.4, 0.22, 0.6, 0.6, 1.1, ["#4ADE80", "#22C55E", "#15803D"], ox, oy, tile)}
+        </g>
+      `;
+    }
+
+    window.renderAt = function (t) {
+      // SCENE 1 (0.0s - 3.0s): Pastel Lavender Bokeh + 3 Expense Monsters Chomping Coins!
+      if (t < 3.0) {
+        const lt = t;
+        const remINR = Math.round(PK.lerp(250, 18, PK.inOutCubic(PK.prog(lt, 0.4, 2.1))));
+        stage.innerHTML = `
+          ${PK.pastelBokehStage(t, {
+            bg: "#F5F3FB",
+            orbs: [
+              { x: 320, y: 220, r: 160, color: "rgba(244, 114, 182, 0.45)", dx: 24, dy: 18 },
+              { x: 1580, y: 280, r: 185, color: "rgba(192, 132, 252, 0.45)", dx: -22, dy: 20 },
+              { x: 960, y: 860, r: 220, color: "rgba(251, 191, 36, 0.35)", dx: 18, dy: -16 },
+            ],
+          })}
+          <div style="position:absolute;left:88px;top:68px;">
+            <div style="font-size:19px;font-weight:800;letter-spacing:0.24em;color:#64748B;">CLOUD KITCHEN • 1 BIRYANI ORDER</div>
+            <div style="font-size:56px;font-weight:900;color:#0F172A;margin-top:4px;">CUSTOMER PAID <span style="color:#16A34A;">₹250</span></div>
+          </div>
+          <div class="pk-card" style="right:84px;top:64px;padding:18px 34px;border-radius:22px;">
+            <div style="font-size:15px;font-weight:800;letter-spacing:0.20em;color:#64748B;">HAATH MEIN BACHA</div>
+            <div class="pk-mono" style="font-size:48px;font-weight:900;color:${remINR < 50 ? "#DC2626" : "#0F172A"};">${PK.formatINR(remINR)}</div>
+          </div>
+          <svg width="1920" height="1080" style="position:absolute;inset:0;">
+            ${PK.expenseMonsterSVG("m1", t, { x: 490, y: 635, label: "APP 32%", enterU: PK.prog(lt, 0.08, 0.42), phase: 0.0 })}
+            ${PK.expenseMonsterSVG("m2", t, { x: 960, y: 635, label: "RAW + GAS", colorTop: "#FB923C", colorMid: "#EA580C", colorBot: "#9A3412", enterU: PK.prog(lt, 0.22, 0.42), phase: 1.3 })}
+            ${PK.expenseMonsterSVG("m3", t, { x: 1430, y: 635, label: "ADS + RENT", enterU: PK.prog(lt, 0.36, 0.42), phase: 2.5 })}
+          </svg>
+          ${PK.pillBadgeHTML("3 EXPENSE MONSTERS", { dot: "#E11D48", x: 88, y: 948, u: PK.prog(lt, 0.15, 0.4) })}
+        `;
+        return;
+      }
+
+      // SCENE 2 (3.0s - 6.0s): Signature 7:22 Chai Pe Dialogue with 2 Glossy 3D Pill Characters!
+      if (t < 6.0) {
+        const lt = t - 3.0;
+        stage.innerHTML = `
+          ${PK.pastelBokehStage(t, { bg: "#FDF3E4" })}
+          <div style="position:absolute;top:78px;left:0;right:0;text-align:center;opacity:${PK.outCubic(PK.prog(lt, 0.1, 0.4)).toFixed(3)};">
+            <div style="font-size:21px;font-weight:800;letter-spacing:0.28em;color:#78716C;">CA DOST NE CHAI PE BOLA</div>
+            <div style="font-size:54px;font-weight:900;color:#1C1917;margin-top:8px;">"₹1 LAKH REVENUE ≠ <span style="color:#DC2626;">₹1 LAKH PROFIT!</span>"</div>
+          </div>
+          <svg width="1920" height="1080" style="position:absolute;inset:0;">
+            ${PK.pillCharacterSVG("ca", t, {
+              x: 740, y: 690, scale: 1.12,
+              outfit: "office_tie", glasses: true, mood: "shocked",
+              look: "right", prop: "chai", propSide: "right",
+              enterU: PK.prog(lt, 0.05, 0.45), phase: 0.2,
+            })}
+            ${PK.pillCharacterSVG("owner", t, {
+              x: 1180, y: 690, scale: 1.12,
+              outfit: "casual_teal", mood: lt < 1.5 ? "talking" : "skeptical", speaking: lt < 1.5,
+              look: "left", prop: "chai", propSide: "left",
+              enterU: PK.prog(lt, 0.16, 0.45), phase: 1.8,
+            })}
+          </svg>
+          ${PK.pillBadgeHTML("CHAI PE ASLI HISAAB", { dot: "#FACC15", x: 92, y: 944, u: PK.prog(lt, 0.12, 0.42) })}
+        `;
+        return;
+      }
+
+      // SCENE 3 (6.0s - 8.5s): Emerald Radial Gradient Breath Reset + Indian Number Counter!
+      if (t < 8.5) {
+        const lt = t - 6.0;
+        const countVal = Math.round(PK.lerp(0, 140000, PK.outCubic(PK.prog(lt, 0.15, 1.35))));
+        stage.innerHTML = PK.radialBreathCard(t, lt, {
+          theme: "emerald",
+          eyebrow: "MONTHLY GROSS SALES",
+          htmlTitle: `<span class="pk-mono">${PK.formatINR(countVal)}</span>`,
+          fontSize: 132,
+          sub: "560 ORDERS × ₹250 • PAR JEB MEIN KITNA GAYA?",
+        });
+        return;
+      }
+
+      // SCENE 4 (8.5s - 11.8s): Warm Tactile Dot-Grid Paper + Owner Source Card + "REAL" Rubber Stamp!
+      if (t < 11.8) {
+        const lt = t - 8.5;
+        stage.innerHTML = `
+          ${PK.dotGridPaperStage(t)}
+          ${PK.sourceCardHTML({
+            x: 520, y: 175, w: 880,
+            eyebrow: "SOURCE • CLOUD KITCHEN OWNER P&L",
+            title: "Ek ₹250 Biryani Box Ka Asli Breakdown",
+            cardU: PK.prog(lt, 0.05, 0.45),
+            stamp: lt > 0.75 ? "REAL MATH" : "",
+            stampU: PK.prog(lt, 0.75, 0.35),
+            rows: [
+              { label: "Aggregator Commission + GST (32%)", value: "- ₹80", color: "#EF4444", valueColor: "#DC2626" },
+              { label: "Chicken, Basmati, Masala & Packaging", value: "- ₹98", color: "#F97316", valueColor: "#EA580C" },
+              { label: "Kitchen Rent, Chef, Gas & Ads / Box", value: "- ₹54", color: "#EAB308", valueColor: "#B45309" },
+              { label: "Owner Ke Haath Mein Asli Profit", value: "+ ₹18 (7.2%)", color: "#22C55E", valueColor: "#15803D" },
+            ],
+          })}
+          ${PK.pillBadgeHTML("SOURCE • VERIFIED OWNER SHEET", { dot: "#FF5E1A", x: 92, y: 944, u: PK.prog(lt, 0.15, 0.4) })}
+        `;
+        return;
+      }
+
+      // SCENE 5 (11.8s - 15.0s): Dark Tactical Financial HUD + Isometric 3D Cloud Kitchen Diorama!
+      const lt = t - 11.8;
+      stage.innerHTML = `
+        ${PK.darkNeonHUDStage(t, { accent: "#AEE636", glow: "rgba(174, 230, 54, 0.15)" })}
+        ${PK.telemetryHUDHTML({
+          dark: true,
+          accent: "#AEE636",
+          chapter: "05 • DIRECT REPEAT ORDERS",
+          checklist: [
+            { label: "₹250 ORDER BREAKDOWN", done: true },
+            { label: "32% APP COMMISSION TRAP", done: true },
+            { label: "WHATSAPP DIRECT RE-ORDER", done: lt > 0.9 },
+          ],
+          walletLabel: "NET / ORDER (DIRECT)",
+          walletValue: lt > 0.9 ? "₹78 / BOX" : "₹18 / BOX",
+          walletDanger: lt <= 0.9,
+          subMetric: "₹7L SETUP PAYBACK",
+          progressPct: lt > 0.9 ? 68 : 14,
+          timelineRatio: t / window.EPISODE_DURATION,
+        })}
+        <svg width="1920" height="1080" style="position:absolute;inset:0;z-index:10;">
+          ${renderCloudKitchenDioramaSVG(t, lt)}
+        </svg>
+        ${PK.pillBadgeHTML("DIRECT REPEAT = 4.3X PROFIT", { dot: "#AEE636", x: 88, y: 928, u: PK.prog(lt, 0.25, 0.45) })}
+      `;
+    };
+
+    // Signature Blueprint Thumbnail ("SO YOU WANT TO OPEN A CLOUD KITCHEN?")
+    window.renderThumbnail = function () {
+      const centerSVG = `
+        <g transform="translate(0, 45)">
+          ${renderCloudKitchenDioramaSVG(1.0, 1.0)}
+        </g>
+      `;
+      stage.innerHTML = PK.blueprintThumbnailHTML({
+        headline: "SO YOU WANT TO OPEN A CLOUD KITCHEN?",
+        centerSVG,
+      });
+    };
+
+    window.renderAt(0.5);
+  </script>
+</body>
+</html>

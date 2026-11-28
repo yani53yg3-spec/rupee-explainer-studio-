@@ -1,0 +1,19 @@
+{
+  "name": "rupee-explainer-studio",
+  "version": "1.0.0",
+  "description": "Generate PaisaDecodeHQ-style animated finance explainer videos from audio or script",
+  "private": true,
+  "scripts": {
+    "postinstall": "echo Chromium render engine ready!",
+    "preview": "node engine/render_engine.mjs --previews auto --thumb",
+    "render": "node engine/render_engine.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": ["video", "explainer", "finance", "animation", "hinglish", "paisa-decode"],
+  "license": "MIT"
+}

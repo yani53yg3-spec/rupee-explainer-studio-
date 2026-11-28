@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Project outputs (keep examples/)
+projects/*/
+!projects/.gitkeep
+
+# Engine temp files
+engine/models/
+*.wav
+*.mp3
+*.mp4
+
+# Keep example assets cleanly versioned
+!examples/cloud-kitchen/demo_15s.mp4
+!examples/**/*.png
+examples/**/final_video.mp4
+examples/**/mixed_audio.wav
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

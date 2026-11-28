@@ -1,0 +1,23 @@
+[
+  { "t": 0.12, "type": "pop", "pan": -0.4 },
+  { "t": 0.28, "type": "pop", "pan": 0.0 },
+  { "t": 0.44, "type": "pop", "pan": 0.4 },
+  { "t": 0.75, "type": "coin", "pan": -0.35 },
+  { "t": 1.15, "type": "chomp", "pan": -0.35 },
+  { "t": 1.45, "type": "coin", "pan": 0.0 },
+  { "t": 1.80, "type": "chomp", "pan": 0.35 },
+  { "t": 0.45, "type": "counter", "dur": 1.9, "pan": 0.4 },
+
+  { "t": 3.05, "type": "breath_whoosh" },
+  { "t": 3.18, "type": "pop", "pan": -0.25 },
+  { "t": 3.32, "type": "pop", "pan": 0.25 },
+
+  { "t": 6.02, "type": "breath_whoosh" },
+  { "t": 6.18, "type": "counter", "dur": 1.30, "pan": 0.0 },
+
+  { "t": 8.54, "type": "pop", "pan": 0.0 },
+  { "t": 9.28, "type": "stamp", "pan": 0.25 },
+
+  { "t": 11.82, "type": "breath_whoosh" },
+  { "t": 12.75, "type": "check_ding", "pan": 0.3 }
+]
