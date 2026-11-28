@@ -67,6 +67,18 @@ Output: `projects/my_episode/final_video.mp4` + `thumbnail.png` 🎉
 
 ---
 
+## Install the Editorial Explainer Codex skill
+
+In Codex, enter this prompt:
+
+> Use $skill-installer to install the skill at https://github.com/yani53yg3-spec/rupee-explainer-studio-/tree/main/skills/editorial-explainer
+
+Restart Codex, attach your script or voiceover (plus any footage), then enter:
+
+> Use $editorial-explainer to turn my voiceover into an editorial video.
+
+The skill asks you to choose **9:16 vertical (1080 × 1920)** or **16:9 horizontal (1920 × 1080)** before storyboarding if you haven't specified a format. It guides Codex through the paper and tactical-grid layouts, archival footage framing, kinetic captions, animated data, and MP4 export. Full rendering requires FFmpeg and a compatible local renderer.
+
 ## 🏗️ Architecture
 
 ```
