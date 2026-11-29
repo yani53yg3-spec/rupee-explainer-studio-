@@ -52,10 +52,55 @@ def ensure_rnnoise_models() -> bool:
     return ok
 
 
-def prepare_voiceover(input_path: str, outdir: str):
+def prepare_voiceover(input_path: str, outdir: str, raw_voice: bool = False):
     outdir = os.path.abspath(outdir)
     input_path = os.path.abspath(input_path)
     os.makedirs(outdir, exist_ok=True)
+
+    clean_wav = os.path.join(outdir, "clean_voice.wav")
+    clean_mp3 = os.path.join(outdir, "clean_voice.mp3")
+    timeline_json = os.path.join(outdir, "timeline.json")
+
+    if raw_voice:
+        # Studio passthrough: NO denoising, NO gating, NO pitch-shifting, NO EQ/compression
+        subprocess.run([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-i", input_path,
+            "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", clean_wav,
+        ], check=True)
+        subprocess.run([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-i", clean_wav, "-c:a", "libmp3lame", "-b:a", "320k", clean_mp3,
+        ], check=True)
+        with wave.open(clean_wav, "rb") as wf:
+            sr = wf.getframerate()
+            ch = wf.getnchannels()
+            n_samples = wf.getnframes()
+            pcm = np.frombuffer(wf.readframes(n_samples), dtype=np.int16).astype(np.float32) / 32768.0
+            raw = pcm.reshape(-1, ch).mean(axis=1) if ch > 1 else pcm
+        dur_sec = round(n_samples / sr, 3)
+        segments_out = []
+        try:
+            from faster_whisper import WhisperModel
+            audio_16k = raw[::3].astype(np.float32)
+            model = WhisperModel("small", device="cpu", compute_type="int8")
+            segs, info = model.transcribe(audio_16k, word_timestamps=True, vad_filter=True)
+            for s in segs:
+                segments_out.append({
+                    "start": round(s.start, 3),
+                    "end": round(s.end, 3),
+                    "text": s.text.strip(),
+                    "words": [{"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word.strip()} for w in (s.words or [])],
+                })
+            lang = info.language
+        except Exception as exc:
+            print(f"Note: faster_whisper fallback ({exc})", flush=True)
+            lang = "unknown"
+
+        with open(timeline_json, "w", encoding="utf-8") as f:
+            json.dump({"duration_sec": dur_sec, "language": lang, "segments": segments_out}, f, ensure_ascii=False, indent=2)
+        print(f"Prepared untouched studio voiceover ({dur_sec:.2f}s) -> {clean_wav} & {timeline_json}", flush=True)
+        return
 
     ff_filters = _get_ffmpeg_filters()
     has_rnnoise = ("arnndn" in ff_filters) and ensure_rnnoise_models()
@@ -65,9 +110,6 @@ def prepare_voiceover(input_path: str, outdir: str):
     denoised_wav = os.path.join(outdir, "_tmp_denoised.wav")
     energized_wav = os.path.join(outdir, "_tmp_energized.wav")
     pitched_wav = os.path.join(outdir, "_tmp_pitched.wav")
-    clean_wav = os.path.join(outdir, "clean_voice.wav")
-    clean_mp3 = os.path.join(outdir, "clean_voice.mp3")
-    timeline_json = os.path.join(outdir, "timeline.json")
 
     # 1. Decode + adeclick (fallback to straight decode if adeclick unavailable)
     decode_af = ["-af", "adeclick=w=55:o=75:t=2.0"] if "adeclick" in ff_filters else []
@@ -329,10 +371,10 @@ def mix_finance_audio(outdir: str, cues_path: str, duration: float, voice_path: 
         if b % 2 == 0:
             f_hz = notes_hz[(b // 2) % len(notes_hz)]
             pluck = (np.sin(2 * np.pi * f_hz * t_arr) + 0.35 * np.sin(4 * np.pi * f_hz * t_arr)) * np.exp(-t_arr * 8.5)
-            _place_stereo(groove, pluck, tb, sr, gain=0.055 if has_voice else 0.11, pan=0.0)
+            _place_stereo(groove, pluck, tb, sr, gain=0.085 if has_voice else 0.14, pan=0.0)
         # Soft high-passed shaker every eighth note
         shk = lfilter(b_hp, a_hp, rng.standard_normal(len(t_sh))) * np.exp(-t_sh * 55.0)
-        _place_stereo(groove, shk, tb, sr, gain=0.012 if has_voice else 0.025, pan=0.18 if b % 2 else -0.18)
+        _place_stereo(groove, shk, tb, sr, gain=0.020 if has_voice else 0.032, pan=0.18 if b % 2 else -0.18)
 
     # 2. Synthesize Paisa Decode UI & Finance Cues
     cues = []
@@ -341,54 +383,76 @@ def mix_finance_audio(outdir: str, cues_path: str, duration: float, voice_path: 
             cues = json.load(f)
 
     for c in cues:
-        t0 = float(c.get("t", 0.0))
-        kind = c.get("type", "pop")
+        t0 = float(c.get("t", c.get("time", 0.0)))
+        kind = c.get("type", c.get("name", "pop"))
         pan = float(c.get("pan", 0.0))
         gain = float(c.get("gain", 1.0))
 
         if kind == "pop":
-            t_a = np.arange(int(0.055 * sr)) / sr
-            freq = 240.0 + 420.0 * (1.0 - np.exp(-t_a * 65.0))
-            sig = np.sin(2 * np.pi * np.cumsum(freq) / sr) * np.exp(-t_a * 52.0)
-            _place_stereo(foley, sig, t0, sr, gain=0.22 * gain, pan=pan)
+            t_a = np.arange(int(0.060 * sr)) / sr
+            freq = 260.0 + 480.0 * (1.0 - np.exp(-t_a * 65.0))
+            sig = np.sin(2 * np.pi * np.cumsum(freq) / sr) * np.exp(-t_a * 48.0)
+            _place_stereo(foley, sig, t0, sr, gain=0.42 * gain, pan=pan)
+
+        elif kind == "swipe":
+            t_a = np.arange(int(0.22 * sr)) / sr
+            b_bp, a_bp = butter(2, [500 / (sr * 0.5), 3200 / (sr * 0.5)], btype="band")
+            env = np.sin(np.pi * (t_a / 0.22)) ** 1.3
+            sw = lfilter(b_bp, a_bp, rng.standard_normal(len(t_a))) * env
+            tone = np.sin(2 * np.pi * (320.0 + 480.0 * (t_a / 0.22)) * t_a) * env * 0.22
+            _place_stereo(foley, sw * 0.85 + tone, t0, sr, gain=0.46 * gain, pan=pan)
+
+        elif kind in ("put", "snap"):
+            t_a = np.arange(int(0.095 * sr)) / sr
+            thud = np.sin(2 * np.pi * (145.0 * np.exp(-t_a * 28.0) + 52.0) * t_a) * np.exp(-t_a * 32.0)
+            b_bp, a_bp = butter(2, [900 / (sr * 0.5), 4200 / (sr * 0.5)], btype="band")
+            click = lfilter(b_bp, a_bp, rng.standard_normal(len(t_a))) * np.exp(-t_a * 75.0)
+            _place_stereo(foley, 0.75 * thud + 0.65 * click, t0, sr, gain=0.48 * gain, pan=pan)
+
+        elif kind == "hold":
+            t_a = np.arange(int(0.14 * sr)) / sr
+            lock = np.sin(2 * np.pi * (190.0 - 60.0 * (t_a / 0.14)) * t_a) * np.exp(-t_a * 22.0)
+            b_bp, a_bp = butter(2, [600 / (sr * 0.5), 2200 / (sr * 0.5)], btype="band")
+            tact = lfilter(b_bp, a_bp, rng.standard_normal(len(t_a))) * np.exp(-t_a * 48.0)
+            _place_stereo(foley, 0.70 * lock + 0.45 * tact, t0, sr, gain=0.44 * gain, pan=pan)
 
         elif kind == "coin":
-            t_a = np.arange(int(0.26 * sr)) / sr
+            t_a = np.arange(int(0.28 * sr)) / sr
             sig = (
-                0.65 * np.sin(2 * np.pi * 2489 * t_a) * np.exp(-t_a * 16.0)
-                + 0.45 * np.sin(2 * np.pi * 3729 * t_a) * np.exp(-t_a * 22.0)
-                + 0.25 * np.sin(2 * np.pi * 5588 * t_a) * np.exp(-t_a * 32.0)
+                0.65 * np.sin(2 * np.pi * 2489 * t_a) * np.exp(-t_a * 15.0)
+                + 0.45 * np.sin(2 * np.pi * 3729 * t_a) * np.exp(-t_a * 20.0)
+                + 0.25 * np.sin(2 * np.pi * 5588 * t_a) * np.exp(-t_a * 28.0)
             )
-            _place_stereo(foley, sig, t0, sr, gain=0.18 * gain, pan=pan)
+            _place_stereo(foley, sig, t0, sr, gain=0.38 * gain, pan=pan)
 
         elif kind == "chomp":
             t_a = np.arange(int(0.08 * sr)) / sr
             b_bp, a_bp = butter(2, [400 / (sr * 0.5), 2400 / (sr * 0.5)], btype="band")
             crunch = lfilter(b_bp, a_bp, rng.standard_normal(len(t_a))) * np.exp(-t_a * 36.0)
             thud = np.sin(2 * np.pi * (160 * np.exp(-t_a * 25)) * t_a) * np.exp(-t_a * 35.0)
-            _place_stereo(foley, crunch + 0.6 * thud, t0, sr, gain=0.20 * gain, pan=pan)
+            _place_stereo(foley, crunch + 0.6 * thud, t0, sr, gain=0.38 * gain, pan=pan)
 
         elif kind == "counter":
             dur_c = float(c.get("dur", 0.9))
             n_ticks = max(2, int(dur_c / 0.052))
             for k in range(n_ticks):
-                t_a = np.arange(int(0.018 * sr)) / sr
+                t_a = np.arange(int(0.020 * sr)) / sr
                 f_tk = 1650.0 + (k / n_ticks) * 420.0
-                tick = np.sin(2 * np.pi * f_tk * t_a) * np.exp(-t_a * 190.0)
-                _place_stereo(foley, tick, t0 + k * 0.052, sr, gain=0.14 * gain, pan=pan)
+                tick = np.sin(2 * np.pi * f_tk * t_a) * np.exp(-t_a * 175.0)
+                _place_stereo(foley, tick, t0 + k * 0.052, sr, gain=0.30 * gain, pan=pan)
 
         elif kind == "stamp":
             t_a = np.arange(int(0.16 * sr)) / sr
             sub_slam = np.sin(2 * np.pi * (115.0 * np.exp(-t_a * 18.0) + 36.0) * t_a) * np.exp(-t_a * 20.0)
             b_bp, a_bp = butter(2, [700 / (sr * 0.5), 3600 / (sr * 0.5)], btype="band")
             slap = lfilter(b_bp, a_bp, rng.standard_normal(len(t_a))) * np.exp(-t_a * 48.0)
-            _place_stereo(foley, 0.85 * sub_slam + 0.45 * slap, t0, sr, gain=0.30 * gain, pan=pan)
+            _place_stereo(foley, 0.85 * sub_slam + 0.45 * slap, t0, sr, gain=0.48 * gain, pan=pan)
 
         elif kind == "check_ding":
             for idx_n, f_n in enumerate([783.99, 1174.66]):
                 t_a = np.arange(int(0.22 * sr)) / sr
                 chime = (np.sin(2 * np.pi * f_n * t_a) + 0.25 * np.sin(4 * np.pi * f_n * t_a)) * np.exp(-t_a * 14.0)
-                _place_stereo(foley, chime, t0 + idx_n * 0.065, sr, gain=0.17 * gain, pan=pan)
+                _place_stereo(foley, chime, t0 + idx_n * 0.065, sr, gain=0.36 * gain, pan=pan)
 
         elif kind == "breath_whoosh":
             t_a = np.arange(int(0.28 * sr)) / sr
@@ -396,7 +460,7 @@ def mix_finance_audio(outdir: str, cues_path: str, duration: float, voice_path: 
             env = np.sin(np.pi * (t_a / 0.28)) ** 1.5
             sw = lfilter(b_bp, a_bp, rng.standard_normal(len(t_a))) * env
             sub = np.sin(2 * np.pi * (85.0 - 35.0 * (t_a / 0.28)) * t_a) * env * 0.55
-            _place_stereo(foley, sw * 0.45 + sub, t0, sr, gain=0.24 * gain, pan=0.0)
+            _place_stereo(foley, sw * 0.45 + sub, t0, sr, gain=0.42 * gain, pan=0.0)
 
     # 3. Fast vocal-pocket ducking when voice is present (100Hz envelope rate -> <50ms!)
     if has_voice:
@@ -407,8 +471,8 @@ def mix_finance_audio(outdir: str, cues_path: str, duration: float, voice_path: 
         v_smooth = gaussian_filter1d(v_coarse, sigma=6.0)
         v_act_c = np.clip(v_smooth / (np.percentile(v_smooth, 85) + 1e-9), 0.0, 1.0)
         v_act = np.interp(np.arange(len(v_mono)), np.arange(n_env) * step_env, v_act_c)
-        duck_groove = (1.0 - 0.38 * v_act)[:, None]
-        duck_foley = (1.0 - 0.28 * v_act)[:, None]
+        duck_groove = (1.0 - 0.32 * v_act)[:, None]
+        duck_foley = (1.0 - 0.12 * v_act)[:, None]
         mix = voice + groove * duck_groove + foley * duck_foley
     else:
         mix = groove + foley
@@ -434,12 +498,13 @@ def main():
     ap.add_argument("--cues", default="")
     ap.add_argument("--voice", default="")
     ap.add_argument("--duration", type=float, default=15.0)
+    ap.add_argument("--raw-voice", action="store_true", help="Skip denoising, gating, and pitch-shifting (preserve studio audio)")
     args = ap.parse_args()
 
     if args.mode == "prepare":
         if not args.input:
             raise SystemExit("--input is required for --mode prepare")
-        prepare_voiceover(args.input, args.outdir)
+        prepare_voiceover(args.input, args.outdir, raw_voice=args.raw_voice)
     else:
         mix_finance_audio(args.outdir, args.cues, args.duration, args.voice)
 

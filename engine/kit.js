@@ -703,5 +703,154 @@
     `;
   };
 
+  // ---------------------------------------------------------------------------
+  // 7. Editorial Documentary & 9:16 Shorts Motion Helpers (Zero-Clutter)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Word-by-word live captions for 9:16 Shorts (symmetrically centered in safe zone).
+   * Accepts chunks: [{ start, end, words: [{ s, e, w }] }]
+   * or a flat word list [{ s, e, w }] (auto-grouped into 4-word phrases).
+   */
+  PK.liveCaptionHTML = (input, t, opts = {}) => {
+    const bottom = opts.bottom ?? 510;
+    const accent = opts.accent || "#F59E0B";
+    const fontSize = opts.fontSize || 34;
+
+    let chunks = [];
+    if (Array.isArray(input) && input.length > 0) {
+      if (input[0].words) {
+        chunks = input;
+      } else {
+        const size = opts.wordsPerChunk || 4;
+        for (let i = 0; i < input.length; i += size) {
+          const slice = input.slice(i, i + size);
+          chunks.push({ start: slice[0].s, end: slice[slice.length - 1].e, words: slice });
+        }
+      }
+    }
+
+    const active = chunks.find((c) => t >= c.start && t <= c.end + 0.12);
+    if (!active) return "";
+
+    const wordsHTML = active.words
+      .map((item) => {
+        const isCurrent = t >= item.s && t <= item.e + 0.05;
+        const isPast = t > item.e + 0.05;
+        const color = isCurrent ? accent : isPast ? "#F8FAFC" : "#94A3B8";
+        const scale = isCurrent ? "scale(1.08)" : "scale(1)";
+        const shadow = isCurrent ? `0 0 18px rgba(245, 158, 11, 0.45)` : "none";
+        return `<span style="display:inline-block;margin:0 6px;color:${color};transform:${scale};text-shadow:${shadow};">${PK.esc(item.w)}</span>`;
+      })
+      .join("");
+
+    return `
+      <div style="position:absolute;bottom:${bottom}px;left:56px;right:56px;text-align:center;z-index:60;">
+        <div style="display:inline-block;background:rgba(11,13,16,0.92);border:2px solid rgba(245,158,11,0.55);padding:16px 28px;border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,0.65);">
+          <div style="font-size:${fontSize}px;font-weight:900;line-height:1.35;">${wordsHTML}</div>
+        </div>
+      </div>
+    `;
+  };
+
+  /**
+   * Smooth Ken Burns zoom/pan image container with dark editorial vignette.
+   */
+  PK.kenBurnsImageHTML = (src, localT, dur = 6.0, opts = {}) => {
+    const u = PK.clamp01(localT / Math.max(0.1, dur));
+    const z0 = opts.zoomStart ?? 1.02;
+    const z1 = opts.zoomEnd ?? 1.14;
+    const scale = PK.lerp(z0, z1, u).toFixed(4);
+    const tx = PK.lerp(opts.panXStart ?? 0, opts.panXEnd ?? -14, u).toFixed(1);
+    const ty = PK.lerp(opts.panYStart ?? 0, opts.panYEnd ?? -8, u).toFixed(1);
+    const height = opts.height || 480;
+    const radius = opts.radius ?? 24;
+    const border = opts.border || "2.5px solid #262D3D";
+
+    return `
+      <div style="position:relative;width:100%;height:${height}px;border-radius:${radius}px;overflow:hidden;border:${border};box-shadow:0 24px 60px rgba(0,0,0,0.6);background:#0B0D10;">
+        <img src="${PK.esc(src)}" style="width:100%;height:100%;object-fit:cover;transform:scale(${scale}) translate(${tx}px, ${ty}px);transform-origin:center center;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(11,13,16,0.18) 0%, rgba(11,13,16,0.72) 100%);"></div>
+        ${opts.overlayHTML || ""}
+      </div>
+    `;
+  };
+
+  /**
+   * Smooth slide/spring entrance CSS string for cards.
+   */
+  PK.slideStyle = (localT, opts = {}) => {
+    const enterDur = opts.enterDur ?? 0.42;
+    const u = PK.outCubic(PK.prog(localT, opts.delay ?? 0, enterDur));
+    const dx = ((1 - u) * (opts.fromX ?? 0)).toFixed(1);
+    const dy = ((1 - u) * (opts.fromY ?? 36)).toFixed(1);
+    const sc = PK.lerp(opts.fromScale ?? 0.96, 1.0, u).toFixed(3);
+    return `transform:translate(${dx}px, ${dy}px) scale(${sc});opacity:${u.toFixed(3)};`;
+  };
+
+  /**
+   * Animated SVG Donut / Ring Chart (single focal number, zero clutter).
+   */
+  PK.donutChartSVG = (pct, localT, opts = {}) => {
+    const size = opts.size || 280;
+    const stroke = opts.stroke || 26;
+    const color = opts.color || "#22C55E";
+    const track = opts.track || "#1E293B";
+    const r = (size - stroke) / 2;
+    const c = 2 * Math.PI * r;
+    const u = PK.outCubic(PK.prog(localT, opts.delay ?? 0.15, opts.dur ?? 1.1));
+    const curPct = PK.clamp(pct * u, 0, 100);
+    const dashOffset = (c * (1 - curPct / 100)).toFixed(2);
+    const centerText = opts.centerText || `${Math.round(curPct)}%`;
+    const subText = opts.subText || "";
+
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="display:block;margin:0 auto;">
+        <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}" />
+        <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}"
+                stroke-linecap="round" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${dashOffset}"
+                transform="rotate(-90 ${size / 2} ${size / 2})" />
+        <text x="50%" y="${subText ? "47%" : "52%"}" text-anchor="middle" dominant-baseline="middle"
+              fill="#F8FAFC" font-size="${opts.fontSize || 52}" font-weight="900" font-family="monospace">${PK.esc(centerText)}</text>
+        ${subText ? `<text x="50%" y="65%" text-anchor="middle" dominant-baseline="middle" fill="#94A3B8" font-size="18" font-weight="800">${PK.esc(subText)}</text>` : ""}
+      </svg>
+    `;
+  };
+
+  /**
+   * Animated SVG Trend Line Chart with glowing leading dot.
+   */
+  PK.lineChartSVG = (values, localT, opts = {}) => {
+    const w = opts.width || 640;
+    const h = opts.height || 220;
+    const pad = 24;
+    const color = opts.color || "#22C55E";
+    const u = PK.outCubic(PK.prog(localT, opts.delay ?? 0.15, opts.dur ?? 1.4));
+    const minV = Math.min(...values);
+    const maxV = Math.max(...values);
+    const span = Math.max(1e-6, maxV - minV);
+
+    const pts = values.map((v, idx) => {
+      const x = pad + (idx / Math.max(1, values.length - 1)) * (w - pad * 2);
+      const y = h - pad - ((v - minV) / span) * (h - pad * 2);
+      return { x, y };
+    });
+
+    const d = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+    const totalLen = 1200;
+    const offset = (totalLen * (1 - u)).toFixed(1);
+    const headIdx = Math.min(pts.length - 1, Math.floor(u * (pts.length - 1)));
+    const head = pts[headIdx];
+
+    return `
+      <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;margin:0 auto;">
+        <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="#334155" stroke-width="2" />
+        <path d="${d}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+              stroke-dasharray="${totalLen}" stroke-dashoffset="${offset}" />
+        <circle cx="${head.x.toFixed(1)}" cy="${head.y.toFixed(1)}" r="10" fill="#F59E0B" opacity="${u > 0.05 ? 1 : 0}" />
+      </svg>
+    `;
+  };
+
   global.PK = PK;
 })(window);

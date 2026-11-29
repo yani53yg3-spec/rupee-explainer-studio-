@@ -104,21 +104,27 @@ def step_tts(script_path, project_dir, voice="", engine="edge", rate="+8%", pitc
     return raw_voice
 
 
-def step_prepare(input_audio, project_dir):
-    """Step 1: Clean, master & align audio."""
+def step_prepare(input_audio, project_dir, raw_voice=False):
+    """Step 1: Clean, master & align audio (or passthrough studio audio if raw_voice=True)."""
     print("\n" + "=" * 60)
-    print("STEP 1: Cleaning & mastering audio (RNNoise + Whisper alignment)")
+    if raw_voice:
+        print("STEP 1: Preserving studio audio untouched + Whisper alignment")
+    else:
+        print("STEP 1: Cleaning & mastering audio (RNNoise + Whisper alignment)")
     print("=" * 60)
 
-    subprocess.run([
+    cmd = [
         PYTHON, os.path.join(ENGINE_DIR, "audio_pipeline.py"),
         "--mode", "prepare",
         "--input", os.path.abspath(input_audio),
         "--outdir", os.path.abspath(project_dir),
-    ], check=True)
+    ]
+    if raw_voice:
+        cmd.append("--raw-voice")
+    subprocess.run(cmd, check=True)
 
 
-def step_preview(project_dir):
+def step_preview(project_dir, width=1920, height=1080):
     """Step 2.5: Generate PNG previews + thumbnail for QA."""
     print("\n" + "=" * 60)
     print("STEP 2.5: Generating preview PNGs + thumbnail")
@@ -135,6 +141,8 @@ def step_preview(project_dir):
         NODE, os.path.join(ENGINE_DIR, "render_engine.mjs"),
         "--episode", episode,
         "--out", project_dir,
+        "--width", str(width),
+        "--height", str(height),
         "--previews", "auto",
         "--thumb",
     ], check=True)
@@ -171,10 +179,10 @@ def step_mix(project_dir):
     subprocess.run(cmd, check=True)
 
 
-def step_render(project_dir, fps=30, crf=17, workers=0):
-    """Step 4: Render final 1080p MP4."""
+def step_render(project_dir, fps=30, crf=17, workers=0, width=1920, height=1080):
+    """Step 4: Render final MP4."""
     print("\n" + "=" * 60)
-    print("STEP 4: Rendering final 1080p MP4 (parallel Chromium → FFmpeg)")
+    print(f"STEP 4: Rendering final {width}x{height} MP4 (parallel Chromium → FFmpeg)")
     print("=" * 60)
 
     files = find_project_files(project_dir)
@@ -192,6 +200,8 @@ def step_render(project_dir, fps=30, crf=17, workers=0):
         "--out", files["output_mp4"],
         "--duration", str(duration),
         "--fps", str(fps),
+        "--width", str(width),
+        "--height", str(height),
         "--crf", str(crf),
     ]
 
@@ -296,15 +306,21 @@ def wait_for_storyboard(project_dir, timeout=0):
     return True
 
 
+def _resolve_dimensions(args):
+    if getattr(args, "short", False):
+        return 1080, 1920
+    return getattr(args, "width", 1920), getattr(args, "height", 1080)
+
+
 def cmd_prepare(args):
     """Subcommand: prepare audio only."""
     os.makedirs(args.project, exist_ok=True)
 
     if args.script:
         raw = step_tts(args.script, args.project, args.voice, args.tts_engine, args.rate, args.pitch)
-        step_prepare(raw, args.project)
+        step_prepare(raw, args.project, raw_voice=getattr(args, "raw_voice", False))
     elif args.audio:
-        step_prepare(args.audio, args.project)
+        step_prepare(args.audio, args.project, raw_voice=getattr(args, "raw_voice", False))
     else:
         print("ERROR: Provide --audio or --script")
         sys.exit(1)
@@ -315,7 +331,8 @@ def cmd_prepare(args):
 
 def cmd_preview(args):
     """Subcommand: generate previews."""
-    step_preview(args.project)
+    w, h = _resolve_dimensions(args)
+    step_preview(args.project, width=w, height=h)
 
 
 def cmd_render(args):
@@ -326,9 +343,10 @@ def cmd_render(args):
         print(f"\nCreate it first, or run 'python run.py prepare' to set up audio.")
         sys.exit(1)
 
-    step_preview(args.project)
+    w, h = _resolve_dimensions(args)
+    step_preview(args.project, width=w, height=h)
     step_mix(args.project)
-    step_render(args.project, args.fps, args.crf, args.workers)
+    step_render(args.project, args.fps, args.crf, args.workers, width=w, height=h)
 
 
 def cmd_full(args):
@@ -338,9 +356,9 @@ def cmd_full(args):
     # Step 0/1: Get audio ready
     if args.script:
         raw = step_tts(args.script, args.project, args.voice, args.tts_engine, args.rate, args.pitch)
-        step_prepare(raw, args.project)
+        step_prepare(raw, args.project, raw_voice=getattr(args, "raw_voice", False))
     elif args.audio:
-        step_prepare(args.audio, args.project)
+        step_prepare(args.audio, args.project, raw_voice=getattr(args, "raw_voice", False))
     else:
         print("ERROR: Provide --audio or --script")
         sys.exit(1)
@@ -350,9 +368,10 @@ def cmd_full(args):
         return
 
     # Steps 3-4: Mix and render
-    step_preview(args.project)
+    w, h = _resolve_dimensions(args)
+    step_preview(args.project, width=w, height=h)
     step_mix(args.project)
-    step_render(args.project, args.fps, args.crf, args.workers)
+    step_render(args.project, args.fps, args.crf, args.workers, width=w, height=h)
 
 
 def main():
@@ -382,6 +401,10 @@ Examples:
     parser.add_argument("--crf", type=int, default=17)
     parser.add_argument("--workers", type=int, default=0, help="Chromium render workers (0=auto)")
     parser.add_argument("--wait-timeout", type=int, default=0, help="Seconds to wait for episode.html (0=don't wait)")
+    parser.add_argument("--raw-voice", action="store_true", help="Preserve studio audio untouched (skip denoise & pitch-shift)")
+    parser.add_argument("--short", action="store_true", help="Render in 1080x1920 vertical YouTube Shorts format")
+    parser.add_argument("--width", type=int, default=1920)
+    parser.add_argument("--height", type=int, default=1080)
 
     # Subcommand: prepare
     p_prep = subparsers.add_parser("prepare", help="Clean & master audio only")
@@ -392,10 +415,14 @@ Examples:
     p_prep.add_argument("--tts-engine", choices=["edge", "gemini"], default="edge")
     p_prep.add_argument("--rate", default="+8%")
     p_prep.add_argument("--pitch", default="+4Hz")
+    p_prep.add_argument("--raw-voice", action="store_true", help="Preserve studio audio untouched (skip denoise & pitch-shift)")
 
     # Subcommand: preview
     p_prev = subparsers.add_parser("preview", help="Generate preview PNGs + thumbnail")
     p_prev.add_argument("--project", default="./projects/output")
+    p_prev.add_argument("--short", action="store_true", help="1080x1920 vertical YouTube Shorts format")
+    p_prev.add_argument("--width", type=int, default=1920)
+    p_prev.add_argument("--height", type=int, default=1080)
 
     # Subcommand: render
     p_rend = subparsers.add_parser("render", help="Mix audio + render final MP4")
@@ -403,6 +430,9 @@ Examples:
     p_rend.add_argument("--fps", type=int, default=30)
     p_rend.add_argument("--crf", type=int, default=17)
     p_rend.add_argument("--workers", type=int, default=0)
+    p_rend.add_argument("--short", action="store_true", help="1080x1920 vertical YouTube Shorts format")
+    p_rend.add_argument("--width", type=int, default=1920)
+    p_rend.add_argument("--height", type=int, default=1080)
 
     # Subcommand: doctor
     subparsers.add_parser("doctor", help="Check FFmpeg, Node, Python packages, and Chrome")
