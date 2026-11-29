@@ -31,3 +31,9 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# YouTube / Social Uploader Credentials (NEVER COMMIT)
+client_secret*.json
+token.json
+*.credentials.json
+.env

@@ -79,6 +79,7 @@ def find_project_files(project_dir):
         "output_mp4": os.path.join(project_dir, "final_video.mp4"),
         "thumbnail": os.path.join(project_dir, "thumbnail.png"),
         "raw_voice": os.path.join(project_dir, "raw_voice.wav"),
+        "metadata": os.path.join(project_dir, "metadata.json"),
     }
 
 
@@ -349,6 +350,33 @@ def cmd_render(args):
     step_render(args.project, args.fps, args.crf, args.workers, width=w, height=h)
 
 
+def cmd_upload(args):
+    """Subcommand: upload & schedule final video to YouTube."""
+    files = find_project_files(args.project)
+    if not os.path.exists(files["output_mp4"]):
+        print(f"ERROR: final_video.mp4 not found at {files['output_mp4']}")
+        sys.exit(1)
+
+    cmd = [
+        PYTHON, os.path.join(ENGINE_DIR, "youtube_upload.py"),
+        "--video", files["output_mp4"],
+    ]
+    if os.path.exists(files["metadata"]):
+        cmd.extend(["--meta", files["metadata"]])
+    if args.title:
+        cmd.extend(["--title", args.title])
+    if args.description:
+        cmd.extend(["--description", args.description])
+    if args.tags:
+        cmd.extend(["--tags", args.tags])
+    if args.privacy:
+        cmd.extend(["--privacy", args.privacy])
+    if args.schedule:
+        cmd.extend(["--schedule", args.schedule])
+
+    subprocess.run(cmd, check=True)
+
+
 def cmd_full(args):
     """Full pipeline: TTS → prepare → wait → preview → mix → render."""
     os.makedirs(args.project, exist_ok=True)
@@ -434,6 +462,15 @@ Examples:
     p_rend.add_argument("--width", type=int, default=1920)
     p_rend.add_argument("--height", type=int, default=1080)
 
+    # Subcommand: upload
+    p_up = subparsers.add_parser("upload", help="Upload & schedule final_video.mp4 to YouTube")
+    p_up.add_argument("--project", required=True, help="Project directory")
+    p_up.add_argument("--title", default="", help="Override title from metadata.json")
+    p_up.add_argument("--description", default="", help="Override description from metadata.json")
+    p_up.add_argument("--tags", default="", help="Comma-separated tags")
+    p_up.add_argument("--privacy", choices=["private", "unlisted", "public"], default="private")
+    p_up.add_argument("--schedule", default="", help="ISO-8601 publishAt timestamp")
+
     # Subcommand: doctor
     subparsers.add_parser("doctor", help="Check FFmpeg, Node, Python packages, and Chrome")
 
@@ -447,6 +484,8 @@ Examples:
         cmd_preview(args)
     elif args.command == "render":
         cmd_render(args)
+    elif args.command == "upload":
+        cmd_upload(args)
     elif args.audio or args.script:
         cmd_full(args)
     else:
