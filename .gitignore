@@ -37,3 +37,6 @@ client_secret*.json
 token.json
 *.credentials.json
 .env
+.tts_usage.json
+.tts_cache/
+*.log
