@@ -351,30 +351,45 @@ def cmd_render(args):
 
 
 def cmd_upload(args):
-    """Subcommand: upload & schedule final video to YouTube."""
+    """Subcommand: upload & schedule final video to YouTube and/or Instagram."""
     files = find_project_files(args.project)
     if not os.path.exists(files["output_mp4"]):
         print(f"ERROR: final_video.mp4 not found at {files['output_mp4']}")
         sys.exit(1)
 
-    cmd = [
-        PYTHON, os.path.join(ENGINE_DIR, "youtube_upload.py"),
-        "--video", files["output_mp4"],
-    ]
-    if os.path.exists(files["metadata"]):
-        cmd.extend(["--meta", files["metadata"]])
-    if args.title:
-        cmd.extend(["--title", args.title])
-    if args.description:
-        cmd.extend(["--description", args.description])
-    if args.tags:
-        cmd.extend(["--tags", args.tags])
-    if args.privacy:
-        cmd.extend(["--privacy", args.privacy])
-    if args.schedule:
-        cmd.extend(["--schedule", args.schedule])
+    platform = getattr(args, "platform", "youtube")
 
-    subprocess.run(cmd, check=True)
+    if platform in ("youtube", "both"):
+        cmd = [
+            PYTHON, os.path.join(ENGINE_DIR, "youtube_upload.py"),
+            "--video", files["output_mp4"],
+        ]
+        if os.path.exists(files["metadata"]):
+            cmd.extend(["--meta", files["metadata"]])
+        if args.title:
+            cmd.extend(["--title", args.title])
+        if args.description:
+            cmd.extend(["--description", args.description])
+        if args.tags:
+            cmd.extend(["--tags", args.tags])
+        if args.privacy:
+            cmd.extend(["--privacy", args.privacy])
+        if args.schedule:
+            cmd.extend(["--schedule", args.schedule])
+        subprocess.run(cmd, check=True)
+
+    if platform in ("instagram", "both"):
+        ig_cmd = [
+            PYTHON, os.path.join(ENGINE_DIR, "instagram_upload.py"),
+            "--video", files["output_mp4"],
+        ]
+        if os.path.exists(files["metadata"]):
+            ig_cmd.extend(["--meta", files["metadata"]])
+        if getattr(args, "caption", ""):
+            ig_cmd.extend(["--caption", args.caption])
+        if getattr(args, "video_url", ""):
+            ig_cmd.extend(["--video-url", args.video_url])
+        subprocess.run(ig_cmd, check=True)
 
 
 def cmd_full(args):
@@ -463,13 +478,16 @@ Examples:
     p_rend.add_argument("--height", type=int, default=1080)
 
     # Subcommand: upload
-    p_up = subparsers.add_parser("upload", help="Upload & schedule final_video.mp4 to YouTube")
+    p_up = subparsers.add_parser("upload", help="Upload & schedule final_video.mp4 to YouTube and/or Instagram")
     p_up.add_argument("--project", required=True, help="Project directory")
+    p_up.add_argument("--platform", choices=["youtube", "instagram", "both"], default="youtube")
     p_up.add_argument("--title", default="", help="Override title from metadata.json")
     p_up.add_argument("--description", default="", help="Override description from metadata.json")
     p_up.add_argument("--tags", default="", help="Comma-separated tags")
     p_up.add_argument("--privacy", choices=["private", "unlisted", "public"], default="private")
-    p_up.add_argument("--schedule", default="", help="ISO-8601 publishAt timestamp")
+    p_up.add_argument("--schedule", default="", help="ISO-8601 publishAt timestamp (YouTube)")
+    p_up.add_argument("--caption", default="", help="Override Instagram Reel caption")
+    p_up.add_argument("--video-url", default="", help="Optional pre-hosted HTTPS MP4 URL for Instagram")
 
     # Subcommand: doctor
     subparsers.add_parser("doctor", help="Check FFmpeg, Node, Python packages, and Chrome")
